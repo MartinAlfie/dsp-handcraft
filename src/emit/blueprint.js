@@ -1,7 +1,7 @@
 // 把规划好的布局翻译成游戏蓝图（建筑、分拣器、传送带及其连接），再编码成蓝图字符串。
 //
 // 记录格式沿用 antian369/dsp-calc 已在游戏里验证过的写法：
-//   - 工厂：中心坐标，yaw 0，parameters {acceleratorMode: 0}，recipeId。
+//   - 工厂：中心坐标，yaw 0，parameters {acceleratorMode: 0|1}（0 额外产出、1 生产加速，照配方实际用的模式写），recipeId。
 //   - 分拣器：起点/终点分别落在传送带格子和工厂一端的槽位（gamedata.js 的 slotPoint），向上 yaw 0、向下 yaw 180，parameters {length}。
 //   - 传送带：方向完全由 outputObjIdx 链决定，这里 yaw 写实际朝向，便于阅读。
 //   - 高架：同一格里 z 差 1 的两节带子直接相连就是垂直升降。错开的写法照游戏里手动拉的官方垂直传送带（game-rules 第 6 条）：
@@ -186,7 +186,9 @@ export function emitBlueprint(graph, layout, opt = {}) {
         f.localOffset = at(cx, cy);
         f.yaw = [0, 0];
         f.recipeId = p.g.recipeId;
-        f.parameters = p.g.kind === 'lab' ? { researchMode: 1, acceleratorMode: 0 } : { acceleratorMode: 0 };
+        // 喷了增产剂的工厂按实际模式选档：speed 生产加速写 1，其余（含不喷、增产、只能加速的配方回退）写 0
+        const acceleratorMode = p.g.sprayMode === 'speed' ? 1 : 0;
+        f.parameters = p.g.kind === 'lab' ? { researchMode: 1, acceleratorMode } : { acceleratorMode };
         factoryOf.set(`${bid}#${i}`, add(f));
         // 研究站往上叠：每层 z 加 levelZ，上面一台的 inputObjIdx 指向下面一台（antian 的写法）；分拣器只接最底下那台
         let below = f;
@@ -195,7 +197,7 @@ export function emitBlueprint(graph, layout, opt = {}) {
           u.localOffset = at(cx, cy, p.g.levelZ * lv);
           u.yaw = [0, 0];
           u.recipeId = p.g.recipeId;
-          u.parameters = { researchMode: 1, acceleratorMode: 0 };
+          u.parameters = { researchMode: 1, acceleratorMode };
           u.inputObjIdx = below.index;
           below = add(u);
         }

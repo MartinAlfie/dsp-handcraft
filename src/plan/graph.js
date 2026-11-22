@@ -98,6 +98,7 @@ export function buildGraph(calc) {
       outputs,
       crafts: st ? null : (60 * f.speed * speedMul * levels) / r.time, // 每台（一叠）每分钟跑几次配方：页面上工厂小窗算原料用量
       outputRate: u.outputRate,
+      sprayMode: u.spray?.mode ?? null, // 喷了增产剂时这道配方实际用增产还是加速；出蓝图照它写 acceleratorMode
       ...(st ? { store: { ...st, key } } : null),
     };
   });

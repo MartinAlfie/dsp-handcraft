@@ -254,7 +254,7 @@ const PILL_ICONS = {
 const pillIcon = (name) => `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${PILL_ICONS[name] ?? ''}</svg>`;
 // 按钮上的图标同计算器那排下拉：选中的那种设备、物流设施的游戏图标；不配电、不增产用那样东西的图标去色调淡（同计算器的「不喷增产剂」）；
 // 只用传送带，或者还没有游戏图标（没有 icons/ 目录）时用线条图标
-const PILL_ITEM = { power: { tesla: 2201, substation: 2212 }, logistics: { box: 2101, station: 2104 }, belt: { 1: 2001, 2: 2002, 3: 2003 }, spray: { 1: 1141, 2: 1142, 3: 1143 } };
+const PILL_ITEM = { power: { tesla: 2201, substation: 2212 }, logistics: { box: 2101, station: 2104 }, belt: { 1: 2001, 2: 2002, 3: 2003 }, spray: { 1: 1141, 2: 1142, 3: 1143, '1|speed': 1141, '2|speed': 1142, '3|speed': 1143 } };
 const PILL_OFF = { power: 2201, spray: 1141 }; // 不配电：电力感应塔；不增产：增产剂 Mk.I
 function pillIconOf(name, value) {
   const off = PILL_ITEM[name] && !(value in PILL_ITEM[name]) ? PILL_OFF[name] : undefined;
@@ -271,12 +271,14 @@ const PILL_SUBS = { sorter: { value: '2014', option: 'pilertech' }, logistics: {
 /** 下拉菜单里的一项；挂着二级菜单的再加右边的 ▸（能点，触屏靠它开关）和二级菜单 */
 function pillItem(name, el) {
   const item = (attrs = '') => `<button type="button" role="menuitemradio" tabindex="-1" data-value="${esc(el.value)}"${attrs}>${esc(pillText(el))}</button>`;
+  // 喷增产剂的下拉按「加速 / 增产」分组：小标题写在藏着的单选上（不进 data-value，不影响键盘导航）
+  const group = el.dataset.pillGroup ? `<div class="pill-group" role="presentation">${esc(el.dataset.pillGroup)}</div>` : '';
   const sub = PILL_SUBS[name];
   const field = sub?.value === el.value && document.querySelector(`.seg[data-name="${sub.option}"]`);
-  if (!field) return item();
+  if (!field) return group + item();
   const head = legendOf(field);
   const levels = [...field.querySelectorAll('input[type="radio"]')].map((r) => `<button type="button" role="menuitemradio" tabindex="-1" data-sub-value="${esc(r.value)}">${esc(pillText(r))}${r.nextElementSibling.dataset.note ? `<span class="pill-note">${esc(r.nextElementSibling.dataset.note)}</span>` : ''}</button>`).join('');
-  return `<div class="pill-sub" data-sub="${sub.option}">${item(' aria-haspopup="menu" aria-expanded="false"')}<button type="button" class="pill-sub-toggle" tabindex="-1" aria-hidden="true">▸</button><div class="pill-submenu" role="menu" aria-label="${esc(head)}"><div class="pill-sub-head" role="presentation">${esc(head)}</div>${levels}</div></div>`;
+  return `${group}<div class="pill-sub" data-sub="${sub.option}">${item(' aria-haspopup="menu" aria-expanded="false"')}<button type="button" class="pill-sub-toggle" tabindex="-1" aria-hidden="true">▸</button><div class="pill-submenu" role="menu" aria-label="${esc(head)}"><div class="pill-sub-head" role="presentation">${esc(head)}</div>${levels}</div></div>`;
 }
 function initPills() {
   const bar = $('toolbar');
@@ -1610,6 +1612,10 @@ $('preview-tabs').addEventListener('click', (e) => {
 function buildParams() {
   const params = { targets: state.targets.map((t) => ({ target: t.id, rate: t.rate })), raw: [...state.ext], recipes: { ...state.recipes }, ...rareParams() };
   for (const name of OPTION_NAMES) params[name] = state[name];
+  // 喷增产剂：1/2/3（含旧设置）是增产，1|speed 之类是加速；拆成等级、模式给后台
+  const [sprayLevel, sprayMode] = String(params.spray || '0').split('|');
+  params.spray = Number(sprayLevel) || 0;
+  params.sprayMode = sprayMode === 'speed' ? 'speed' : 'extra';
   params.stationPrefs = state.stationPrefs; // 翘曲器格、增产剂格改过的设置（物流站简介里改的，出蓝图照这个设）
   params.orient = 'h';
   params.labstack = state.labstack;

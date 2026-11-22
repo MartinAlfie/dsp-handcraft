@@ -435,6 +435,7 @@ body.viewer-expanded { overflow: hidden; }
 .pill-wrap.open > .pill-menu, .pill-wrap:not(.shut):hover > .pill-menu { display: block; }
 .pill-wrap:not(.shut):has(:focus-visible) > .pill-menu { display: block; }
 .pill-menu button { display: flex; align-items: center; justify-content: space-between; width: 100%; font: 13px/1.4 var(--ui); color: var(--ink); background: transparent; border: 0; padding: 7px 12px; text-align: left; white-space: nowrap; cursor: pointer; }
+.pill-group { padding: 6px 12px 2px; font-size: 11px; line-height: 1.4; color: var(--ink-2); white-space: normal; } /* 喷增产剂下拉里「加速 / 增产」两组的小标题（同量产计算器） */
 .pill-menu button::after { content: "✓"; margin-left: 14px; color: var(--sheet); visibility: hidden; }
 .pill-menu button[aria-checked="true"] { font-weight: 600; }
 .pill-menu button[aria-checked="true"]::after { visibility: visible; }
@@ -1162,9 +1163,14 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
       <legend>喷增产剂</legend>
       <div class="opts">
         <label><input type="radio" name="spray" value="0"><span data-pill="不增产">不喷</span></label>
-        <label><input type="radio" name="spray" value="1"><span data-pill="Mk.I 增产">Mk.I</span></label>
-        <label><input type="radio" name="spray" value="2"><span data-pill="Mk.II 增产">Mk.II</span></label>
-        <label><input type="radio" name="spray" value="3"><span data-pill="Mk.III 增产">Mk.III</span></label>
+        <!-- 加速 / 增产两种模式，和量产计算器顶栏同一套：加速是设备做得更快、原料不变；增产是同样原料多出产物（只能加速的配方照样加速）。
+             老设置里的 1/2/3 还是增产；加速的值带 |speed 后缀，读的时候拆成等级和模式 -->
+        <label><input type="radio" name="spray" value="1|speed" data-pill-group="加速：设备做得更快，原料不变"><span data-pill="Mk.I 加速">Mk.I 加速</span></label>
+        <label><input type="radio" name="spray" value="2|speed"><span data-pill="Mk.II 加速">Mk.II 加速</span></label>
+        <label><input type="radio" name="spray" value="3|speed"><span data-pill="Mk.III 加速">Mk.III 加速</span></label>
+        <label><input type="radio" name="spray" value="1" data-pill-group="增产：同样原料多出产物（只能加速的配方照样加速）"><span data-pill="Mk.I 增产">Mk.I 增产</span></label>
+        <label><input type="radio" name="spray" value="2"><span data-pill="Mk.II 增产">Mk.II 增产</span></label>
+        <label><input type="radio" name="spray" value="3"><span data-pill="Mk.III 增产">Mk.III 增产</span></label>
       </div>
     </fieldset>
     <!-- 两个科技等级挂在顶上下拉的二级菜单里：「分拣器」的集装分拣器、「物流方式」的物流站各挂一个，图例是二级菜单的小标题。

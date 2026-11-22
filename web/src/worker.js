@@ -575,7 +575,7 @@ const TIME_MODEL = {
 const TIME_TERMS = {
   fine: ({ name }) => name === 'fine',
   box: ({ p }) => !p.station && !!p.supply, // 不接物流站、两侧放储物仓
-  spray: ({ p }) => Number(p.spray || 0) > 0,
+  spray: ({ p }) => sprayOf(p).level > 0,
   belt1: ({ p }) => String(p.belt) === '1',
   belt2: ({ p }) => String(p.belt) === '2',
   sorter2011: ({ p }) => String(p.sorter) === '2011',
@@ -761,11 +761,23 @@ const cancelled = new Set(); // 页面取消了的请求（取消本轮生成）
 const PREVIEW_EVERY = 25000; // 预览的图多久换一张
 
 /**
+ * 喷增产剂的等级和模式：页面已经把下拉里的 1/2/3（增产，旧设置照旧）和 1|speed 之类拆成 spray、sprayMode 两个字段；
+ * 这里也认外部带过来的合写值。分馏阵列只看等级（它的分馏概率按等级算，和模式无关）。
+ */
+function sprayOf(p) {
+  const raw = String(p?.spray ?? '0');
+  const bar = raw.indexOf('|');
+  if (bar >= 0) return { level: Number(raw.slice(0, bar)) || 0, mode: raw.slice(bar + 1) === 'speed' ? 'speed' : 'extra' };
+  const level = Number(raw) || 0;
+  return { level, mode: level > 0 && p?.sprayMode === 'speed' ? 'speed' : 'extra' };
+}
+
+/**
  * 全部选最低配置：不放供电或电力感应塔、传送带或传送带 + 箱子（不接物流站）、普通传送带、电弧熔炉、制造台 Mk.I、不喷增产剂。
  * 当作还没解锁「超级磁场发生器」：高架不用原地竖直升降（route.js 的 noLift），检查按没解锁的存档查（check.js 的 noTech）；
  * 自动集装机多半也没解锁：带上不叠（route.js 的 pilers）
  */
-const earlyGame = (p) => !p.station && (!p.power || p.power === 'tesla') && String(p.belt) === '1' && String(p.smelter) === '2302' && String(p.assembler) === '2303' && !Number(p.spray || 0);
+const earlyGame = (p) => !p.station && (!p.power || p.power === 'tesla') && String(p.belt) === '1' && String(p.smelter) === '2302' && String(p.assembler) === '2303' && !sprayOf(p).level;
 /** 页面的「箱子」+「物流配送器」→ plan/storage.js 的 SUPPLY 键：side-s / side-l 是左侧一列仓组，放配送器就是 sdist-s / sdist-l；box-s / box-l 也照旧认 */
 const supplyOf = (p) => (!p.station && p.supply ? (p.dist === '1' ? p.supply.replace(/^box/, 'dist').replace(/^side/, 'sdist') : p.supply) : null);
 /** 页面参数 → calculate() 的参数。chemwide：左栏「化工厂、精炼厂高纬度间距展开」，默认化工厂、量子化工厂、原油精炼厂按赤道的紧凑间距排（只在赤道附近放得下），开了才加宽（任何纬度都能放） */
@@ -773,7 +785,8 @@ function lineInput(p, targets, frac) {
   // 供货（不接物流站时）：原料、成品换成排进行里的储物仓（plan/storage.js 的 storeUnits），液体照旧在外面接储液罐
   const supply = supplyOf(p);
   const store = supply ? { supply, storeSorter: Number(p.sorter), storeLayers: Number(p.labstack || 15), storeBelt: Number(p.belt || 3) } : null;
-  return { targets, assembler: Number(p.assembler), smelter: Number(p.smelter), chemical: Number(p.chemical || 2309), lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15), raw: frac.raw, recipes: frac.recipes, spray: Number(p.spray || 0), latitude: p.chemwide === '1' ? 'high' : 'equator', ...store };
+  const sp = sprayOf(p);
+  return { targets, assembler: Number(p.assembler), smelter: Number(p.smelter), chemical: Number(p.chemical || 2309), lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15), raw: frac.raw, recipes: frac.recipes, spray: sp.level, sprayMode: sp.mode, latitude: p.chemwide === '1' ? 'high' : 'equator', ...store };
 }
 
 async function run(p, id = 0) {
@@ -781,7 +794,7 @@ async function run(p, id = 0) {
   const frac = splitFraction(targets, (p.raw || []).filter(Boolean), p.recipes || {}, rareOf(p));
   if (frac.on && frac.isGoal) {
     if (targets.length > 1) return { error: '重氢选了分馏塔阵列时，目标只能是重氢一种（分馏阵列单独一张蓝图）。可以把别的目标另外生成，重氢设为外部供应。' };
-    return fractionRun(targets[0].rate, Number(p.spray || 0), arrayLimits(p), p.stationPrefs, p.fracengine === 'anneal' ? EFFORT_ARRAY[p.effort === 'fine' ? 'fine' : 'normal'] : null);
+    return fractionRun(targets[0].rate, sprayOf(p).level, arrayLimits(p), p.stationPrefs, p.fracengine === 'anneal' ? EFFORT_ARRAY[p.effort === 'fine' ? 'fine' : 'normal'] : null);
   }
   const input = lineInput(p, targets, frac);
   const pool = await poolReady();
@@ -831,7 +844,8 @@ function forecast(p) {
       if (targets.length > 1) return { error: '重氢选了分馏塔阵列时，目标只能是重氢一种。', chainItems, supplied, ...rare };
       // 分馏塔阵列：照 fractionRun 生成一遍数塔（几毫秒）；一座站带不动时这张图要贴几份，塔数、用电都乘上
       // 退火排法：不在预告里退火，按稳态够数要几座塔、几台集装机和喷涂机估（annealedEstimate）
-      const r = p.fracengine === 'anneal' ? annealedEstimate(targets[0].rate, { spray: Number(p.spray || 0) }) : fractionatorArray(targets[0].rate, { spray: Number(p.spray || 0), ...arrayLimits(p) });
+      const spray = sprayOf(p).level;
+      const r = p.fracengine === 'anneal' ? annealedEstimate(targets[0].rate, { spray }) : fractionatorArray(targets[0].rate, { spray, ...arrayLimits(p) });
       const k = r.plan.copies;
       const e = fracEnergy(r);
       return { machines: r.fracs * k, byFactory: [{ name: '分馏塔', count: r.fracs * k }], seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [DEUTERIUM], supplied, ...rare };

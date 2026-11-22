@@ -21,10 +21,13 @@ const EPS = 1e-9;
  *   副产物单独算一股流（byproduct），从这组工厂送到出口，不抵产线里同种物品的需求
  * @param {string[]} [o.raw] 额外视为外部供应的物品
  * @param {0|1|2|3} [o.spray=0] 喷增产剂（Mk.I~Mk.III）：只喷最终产物的直接原料，只有最终产物那道吃到——
- *   能增产的按增产（产物 +12.5%/20%/25%），只能加速的按加速（+25%/50%/100%）算（游戏规则：一台工厂的每一种原料都喷到才有效果，
+ *   按 o.sprayMode 选增产（产物 +12.5%/20%/25%）或加速（+25%/50%/100%）；不支持的那种配方自动用另一种
+ *   （游戏规则：一台工厂的每一种原料都喷到才有效果，
  *   按最低喷涂等级算；工厂产出的东西不带增产，game-rules 第 29 条）。这几种原料要是也供给上游的工厂（比如粒子容器的铜块还要做磁线圈），
  *   喷涂机放在上游都取完之后、最终工厂之前（plan/layout/belts.js），上游吃到的是没喷的，增产剂不白耗。
  *   calc.spray.items 是要喷的物品，calc.spray.to 是吃到增产的配方组；增产剂用量 = 进这几组的原料流量之和 ÷ 每个增产剂的喷涂次数（calc.spray.rate）
+ * @param {'extra'|'speed'} [o.sprayMode='extra'] 喷增产剂时工厂用哪种模式：extra 额外产出（默认，只能加速的配方照旧加速）、speed 生产加速（只能增产的配方照旧增产）；
+ *   calc.units[].spray.mode 是这道配方实际用的模式，出蓝图时照它写 acceleratorMode（emit/blueprint.js）
  * @param {number[]} [o.sprayFor] 吃到增产的是哪些物品的配方（默认就是目标）：大产线切块时（plan/modules.js）各块的目标是中间产物，
  *   这里传整条线的最终产物，最终产物不在这一块里时这一块不喷
  * @param {'equator'|'high'} [o.latitude='high'] 化工厂、量子化工厂、原油精炼厂的间距：默认 'high' 加宽（任何纬度都能放，gamedata.js 的 GEOMETRY_HIGH_LATITUDE），
@@ -34,7 +37,7 @@ const EPS = 1e-9;
  *   （plan/storage.js 的 storeUnits，液体、一条带装不下的原料除外）；storeSorter 左栏的分拣器、storeLayers 最多叠几层、
  *   storeBelt 传送带等级
  */
-export function calculate({ target, rate, targets, smelter = 2302, assembler = 2303, chemical = 2309, lab = 2901, labStack = 15, recipes = {}, raw = [], spray = 0, sprayFor = null, latitude = 'high', supply = null, storeSorter = 2013, storeLayers = 15, storeBelt = 3 }) {
+export function calculate({ target, rate, targets, smelter = 2302, assembler = 2303, chemical = 2309, lab = 2901, labStack = 15, recipes = {}, raw = [], spray = 0, sprayMode = 'extra', sprayFor = null, latitude = 'high', supply = null, storeSorter = 2013, storeLayers = 15, storeBelt = 3 }) {
   const goals = (targets?.length ? targets : [{ target, rate }]).map((t) => ({ item: item(t.target), rate: Number(t.rate) }));
   const targetItem = goals[0].item;
   const extIds = new Set(raw.map((n) => item(n).id));
@@ -106,10 +109,14 @@ export function calculate({ target, rate, targets, smelter = 2302, assembler = 2
       continue;
     }
     const f = chooseFactory(r);
-    // 喷增产剂：最终产物那道吃到——能增产的按增产，只能加速的按加速
+    // 喷增产剂：最终产物那道吃到——照页面选的 extra/speed；配方不支持那种就自动用另一种（和量产计算器 sprayOf 一致）
     // （数据里 proliferator & 2 能增产、& 1 能加速：反物质质能储存、X 射线裂解这类只能加速）
     const fed = !sprayed || (goalIds.has(itemId) && canSpray(r));
-    const mode = eff && fed && r.inputs.length > 0 ? (r.proliferator & 2 ? 'extra' : r.proliferator & 1 ? 'speed' : null) : null;
+    const canExtra = !!(r.proliferator & 2);
+    const canSpeed = !!(r.proliferator & 1);
+    const mode = eff && fed && r.inputs.length > 0
+      ? (sprayMode === 'speed' ? (canSpeed ? 'speed' : canExtra ? 'extra' : null) : (canExtra ? 'extra' : canSpeed ? 'speed' : null))
+      : null;
     const outMul = mode === 'extra' ? 1 + eff.extra : 1;
     const speedMul = mode === 'speed' ? 1 + eff.speed : 1;
     const out = (r.outputs.find((o) => o.id === itemId) ?? r.outputs[0]).count * outMul;
