@@ -366,6 +366,9 @@ function packShelves(units, W, overBody, street = null, holes = null, band = nul
 export function repack(buildings, opt = {}) {
   // 站型（星际/行星内）：station.js 的 STATION 决定出哪座站、SPAN 决定两站至少隔几格，接站前按 opt.station.type 设好
   setStation(opt.station?.type);
+  // 不配电（opt.power 空）：不放任何供电设施，也不做那些为放塔留空位/供电道的排布。repackOnce 里 missed/uncovered 会是空/0，
+  // 下面所有「够不着的点再补空位」的分支自然跳过，只按紧密排布挑一次。
+  if (!opt.power) return repackOnce(buildings, { ...opt, street: null, holes: null, band: null, seeds: null });
   if (opt.street !== undefined) return repackOnce(buildings, opt);
   // 先试行里留空位（从稀往密），再试供电道
   const type = opt.power === 'substation' ? 'substation' : 'tesla';
@@ -902,20 +905,23 @@ function repackOnce(buildings, opt) {
   }
   const type = opt.power === 'substation' ? 'substation' : 'tesla';
   const keyOf = new Map(list.flatMap((u) => u.members.map((b) => [b, u.key])));
-  // 规划好的位置先放：整体规划那一路的定点空位（中心）、供电行第一行的空位（骑在两行之间：往上多占了 1 格的在身子中心往上 2 格，不然 1 格）
-  // 和 opt.seeds（planSites 挑的空地）；按网格留的、原来定点两路的空位不算（照旧全交给贪心）
-  const seeds = [...r.holesAt.filter((h) => (h.kind === 'band' && h.row === 1) || (h.kind === 'before' && opt.holes?.align)).map((h) => [h.x, h.cy + (h.row ? (h.tall ? 2 : 1) : 0)]), ...(opt.seeds ?? [])];
-  const { at: towers, uncovered, missed } = placeTowers(kept, keepOut, type, !!opt.wide, keyOf, seeds);
-  const template = towerTemplate ?? { areaIndex: 0, yaw: [0, 0], itemId: TOWER, modelIndex: 44, outputObjIdx: -1, inputObjIdx: -1, outputToSlot: 0, inputFromSlot: 0, outputFromSlot: 0, inputToSlot: 0, outputOffset: 0, inputOffset: 0, recipeId: 0, filterId: 0, parameters: null }; // 参数写 null（同 DSQ 的建筑模板；{} 编蓝图码时会被当成数组）
-  for (const [x, y] of towers) {
-    const t = structuredClone(template);
-    t.index = kept.length;
-    t.localOffset = [{ x, y, z: 0 }, { x, y, z: 0 }];
-    t.inputObjIdx = -1;
-    t.outputObjIdx = -1;
-    // 卫星配电站：电力感应塔的模板换物品和模型编号（同 emit/blueprint.js）
-    if (type === 'substation') Object.assign(t, { itemId: POWER.substation.itemId, modelIndex: POWER.substation.model, parameters: null });
-    kept.push(t);
+  let towers = [], uncovered = 0, missed = [];
+  if (opt.power) { // 不配电：一座塔都不放（power 为空时别当成 tesla，见 repack 入口）
+    // 规划好的位置先放：整体规划那一路的定点空位（中心）、供电行第一行的空位（骑在两行之间：往上多占了 1 格的在身子中心往上 2 格，不然 1 格）
+    // 和 opt.seeds（planSites 挑的空地）；按网格留的、原来定点两路的空位不算（照旧全交给贪心）
+    const seeds = [...r.holesAt.filter((h) => (h.kind === 'band' && h.row === 1) || (h.kind === 'before' && opt.holes?.align)).map((h) => [h.x, h.cy + (h.row ? (h.tall ? 2 : 1) : 0)]), ...(opt.seeds ?? [])];
+    ({ at: towers, uncovered, missed } = placeTowers(kept, keepOut, type, !!opt.wide, keyOf, seeds));
+    const template = towerTemplate ?? { areaIndex: 0, yaw: [0, 0], itemId: TOWER, modelIndex: 44, outputObjIdx: -1, inputObjIdx: -1, outputToSlot: 0, inputFromSlot: 0, outputFromSlot: 0, inputToSlot: 0, outputOffset: 0, inputOffset: 0, recipeId: 0, filterId: 0, parameters: null }; // 参数写 null（同 DSQ 的建筑模板；{} 编蓝图码时会被当成数组）
+    for (const [x, y] of towers) {
+      const t = structuredClone(template);
+      t.index = kept.length;
+      t.localOffset = [{ x, y, z: 0 }, { x, y, z: 0 }];
+      t.inputObjIdx = -1;
+      t.outputObjIdx = -1;
+      // 卫星配电站：电力感应塔的模板换物品和模型编号（同 emit/blueprint.js）
+      if (type === 'substation') Object.assign(t, { itemId: POWER.substation.itemId, modelIndex: POWER.substation.model, parameters: null });
+      kept.push(t);
+    }
   }
   // 各块（接了站时）：重新编号以后的建筑、外框、站心，给页面拖
   if (attached)

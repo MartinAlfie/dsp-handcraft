@@ -1396,12 +1396,13 @@ function renderMore() {
 }
 // 宽度、长度上限：第一格是能填的数（0 是不限，别的数自己填），后面是 25、50、100。
 // 填的数存在那一格单选的 value 里（0 存成空，即不限），存设置、带去后台都走单选，后台按数用（worker.js 的 maxWidth、maxHeight）
-const LIMITS = ['maxwidth', 'maxheight'];
+const LIMITS = ['maxwidth', 'maxheight', 'aspect'];
 const limitOwn = (name) => document.querySelector(`input[name="${name}"][data-own]`);
 const limitNum = (name) => limitOwn(name).parentElement.querySelector('.limit-num');
-/** 把上限设成 v：0、空是不限；25、50、100 勾上那一格（能填的那格回到 0），别的数写进能填的那格并勾上它 */
+/** 把上限设成 v：0、空是不限；25、50、100 勾上那一格（能填的那格回到 0），别的数写进能填的那格并勾上它。长宽比留一位小数，宽/长取整 */
 function setLimit(name, v) {
-  const n = Math.max(0, Math.min(9999, Math.round(Number(v) || 0)));
+  const raw = Math.max(0, Math.min(9999, Number(v) || 0));
+  const n = name === 'aspect' ? Math.round(raw * 10) / 10 : Math.round(raw);
   const preset = n > 0 && document.querySelector(`input[name="${name}"]:not([data-own])[value="${n}"]`);
   const own = limitOwn(name);
   own.value = preset || !n ? '' : String(n);
@@ -1438,8 +1439,8 @@ $('spec').addEventListener('change', (e) => {
     const el = document.querySelector(`input[name="${n}"][value="${v}"]`);
     if (el && !el.checked) el.checked = true;
   };
-  if (name === 'aspect' && e.target.value) LIMITS.forEach((n) => setLimit(n, 0));
-  if ((name === 'maxwidth' || name === 'maxheight') && e.target.value) set('aspect', '');
+  if (name === 'aspect' && e.target.value) ['maxwidth', 'maxheight'].forEach((n) => setLimit(n, 0));
+  if ((name === 'maxwidth' || name === 'maxheight') && e.target.value) setLimit('aspect', 0);
   syncOptionSelects();
   readOptions();
   saveSettings();
