@@ -870,10 +870,12 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
     options = {
       ...effort,
       restarts,
+      // 「蓝图长宽比」是生产设施阵列的**目标**比例（旧版计算器的 x_y_ratio：填 N 就排成约 N:1），交给排版内核 typeset 的 aspectTarget。
+      // UI 填了就覆盖档位默认（细档 1.78）；不再塞进 maxAspect 上限——否则填小于 1 的竖长比例时所有布局都会被判超限。
+      ...(p.aspect ? { aspectTarget: Number(p.aspect) } : {}),
       routeOptions: {
         belt: Number(p.belt),
         sorter: Number(p.sorter),
-        maxAspect: p.aspect ? Number(p.aspect) : null,
         maxWidth: p.maxwidth ? Number(p.maxwidth) : null,
         maxHeight: p.maxheight ? Number(p.maxheight) : null,
         ...(p.core ? { core: p.core } : {}), // 内核 master / typeset / auto（src/plan/index.js 的 planCore），页面上没有开关；不写按档位（EFFORT 的 core）
@@ -1371,7 +1373,9 @@ self.onmessage = async (ev) => {
           belt: Number(p.belt),
           power: p.power,
           wide: p.chemwide === '1',
-          limits: { maxWidth: p.maxwidth ? Number(p.maxwidth) : null, maxHeight: p.maxheight ? Number(p.maxheight) : null, maxAspect: p.aspect ? Number(p.aspect) : null },
+          // 「蓝图长宽比」是生产设施阵列的目标比例（旧版 x_y_ratio）：传给 repack 的 opt.aspect 挑机器排布宽度；不再当 maxAspect 上限
+          aspect: p.aspect ? Number(p.aspect) : undefined,
+          limits: { maxWidth: p.maxwidth ? Number(p.maxwidth) : null, maxHeight: p.maxheight ? Number(p.maxheight) : null },
         });
         const look = inspectBlueprint(text);
         data = { ...look, text, zone, energy: flatEnergy(calc, look.buildings, p) };

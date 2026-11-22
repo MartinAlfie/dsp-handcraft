@@ -51,7 +51,8 @@ function exitSurplus(b, made) {
 /**
  * plan：{ title, icons, recipe: { proliferator, subRecipes }, config, desc, layout }；opt.zoneAt：带子区放在机器那一圈的哪儿 { side, offset }
  * （画布上拖的，perimeter.js）；opt.station：接物流站 { pile }（不给就不接）；opt.partShift：接了站时各块拖过的格数；
- * opt.sorter、opt.belt：分拣器、带子照设置换型号（DSQ 的配置 onlySorterMk3、onlyConveyorBeltMk3 由 input.js 照同样的设置给）；opt.power、opt.wide、opt.limits：供电、高纬度间距、宽长上限（repack.js）。
+ * opt.sorter、opt.belt：分拣器、带子照设置换型号（DSQ 的配置 onlySorterMk3、onlyConveyorBeltMk3 由 input.js 照同样的设置给）；opt.power、opt.wide、opt.limits：供电、高纬度间距、宽长上限（repack.js）；
+ * opt.aspect：生产设施阵列的目标宽高比（旧版计算器的 x_y_ratio，默认 16/9），传给 repack 挑机器排布宽度。
  * 返回 { text 蓝图码, zone 带子区放在哪（repack.js 的 zone） }
  */
 export function beltlessBlueprint(plan, opt = {}) {
@@ -62,7 +63,7 @@ export function beltlessBlueprint(plan, opt = {}) {
   b.generateConveyorBelts();
   exitSurplus(b, made);
   b.generateConveyorBeltsForSprayCoater();
-  const out = repack(b.buildings, { zoneAt: opt.zoneAt, station: opt.station, partShift: opt.partShift, power: opt.power, wide: opt.wide, limits: opt.limits, fold: opt.fold });
+  const out = repack(b.buildings, { zoneAt: opt.zoneAt, station: opt.station, partShift: opt.partShift, power: opt.power, wide: opt.wide, aspect: opt.aspect, limits: opt.limits, fold: opt.fold });
   b.blueprintTemplate.buildings = out.buildings;
   b.blueprintTemplate.header.desc = plan.desc ?? '';
   if (plan.layout) b.blueprintTemplate.header.layout = plan.layout;
