@@ -6,7 +6,7 @@ import { SORTER_SPEED } from '../../src/plan/sorters.js';
 import { pileCapOf } from '../../src/plan/piling.js';
 import { DEFAULTS as ROUTE_DEFAULTS } from '../../src/plan/route.js';
 import { buildGraph } from '../../src/plan/graph.js';
-import { powerDemand, powerText, fmtWatts, generatorsFor, IDLE_W, SORTER_W, PILER_W, PILER_IDLE_W, COATER_W, COATER_IDLE_W, STATION_IDLE_W, STATION_CHARGE_W } from '../../src/metrics/energy.js';
+import { powerDemand, powerText, fmtWatts, generatorsFor, IDLE_W, SORTER_W, PILER_W, PILER_IDLE_W, COATER_W, COATER_IDLE_W, STATION_IDLE_W, STATION_CHARGE_W, STATION_CHARGE_W_PLS } from '../../src/metrics/energy.js';
 import { runTask } from '../../src/plan/tasks.js';
 import { validate } from '../../src/plan/validate.js';
 import { emitBlueprint, stationSettings, chainTiles } from '../../src/emit/blueprint.js';
@@ -961,7 +961,7 @@ function stationCfg(str) {
       storage: b.parameters.storage.map((x) => ({ itemId: x.itemId, localRole: x.localRole, remoteRole: x.remoteRole, max: x.max })),
       slots: b.parameters.slots.map((x) => ({ dir: x.dir, storageIdx: x.storageIdx })),
       pilerCount: b.parameters.pilerCount,
-      set: stationSettings(b.parameters), // 整站设置：充能功率、路程、起送量…
+      set: stationSettings(b.parameters, b.itemId), // 整站设置：充能功率、路程、起送量…
     }));
   } catch {
     return [];
@@ -972,7 +972,7 @@ function withPrefs(str, prefs) {
   if (!prefs?.warper && !prefs?.spray && !prefs?.station) return str;
   const bp = fromStr(str);
   for (const st of bp.buildings.filter(isStation))
-    for (const x of Object.assign(st.parameters, stationSettings(prefs.station)).storage) {
+    for (const x of Object.assign(st.parameters, stationSettings(prefs.station, st.itemId)).storage) {
       const k = x.itemId === 1210 ? 'warper' : [1141, 1142, 1143].includes(x.itemId) && (x.localRole === 2 || x.remoteRole === 2) ? 'spray' : null;
       if (k && prefs[k]) Object.assign(x, prefs[k]);
     }
@@ -1015,7 +1015,7 @@ function patchStation({ str, k, storage = [], set = null }) {
   const all = bp.buildings.filter(isStation);
   const st = all[k];
   if (!st) throw new Error('找不到这座物流站');
-  if (set) for (const b of all) Object.assign(b.parameters, stationSettings(set));
+  if (set) for (const b of all) Object.assign(b.parameters, stationSettings(set, b.itemId));
   storage.forEach((x, i) => {
     if (!x || !st.parameters.storage[i]?.itemId) return;
     Object.assign(st.parameters.storage[i], { localRole: x.localRole, remoteRole: x.remoteRole, max: x.max });
@@ -1277,8 +1277,12 @@ function fracEnergy(r) {
 /** 无带蓝图的用电（字段同 powerDemand）：工厂照产线算（同排有带的，台数和蓝图里的一样），分拣器、喷涂机、自动集装机、物流站照蓝图里数的 */
 function flatEnergy(calc, buildings, p) {
   const of = (keep) => buildings.filter((b) => keep(b.itemId));
-  const parts = { sorters: of((id) => id in SORTER_W).length, coaters: of((id) => id === 2313), pilers: of((id) => id === 2040), stations: of((id) => id === 2104) };
-  return energyTexts(powerDemand(calc, parts, { sorter: Number(p.sorter) }));
+  const stations = of((id) => id === 2104 || id === 2103);
+  const pls = stations.filter((b) => b.itemId === 2103).length;
+  const parts = { sorters: of((id) => id in SORTER_W).length, coaters: of((id) => id === 2313), pilers: of((id) => id === 2040), stations };
+  const e = powerDemand(calc, parts, { sorter: Number(p.sorter) });
+  if (pls) e.stationCharge += pls * (STATION_CHARGE_W_PLS - STATION_CHARGE_W);
+  return energyTexts(e);
 }
 
 /**
@@ -1382,7 +1386,7 @@ self.onmessage = async (ev) => {
         const { text, zone } = beltlessBlueprint(plan, {
           zoneAt: msg.zoneAt,
           partShift: msg.partShift,
-          station: p.station === 'ils' || p.station === 'pls' ? { type: p.station, pile: Number(p.pile) || 1, warper: p.warper === '1', belt: Number(p.belt) } : null,
+          station: p.station === 'ils' || p.station === 'pls' ? { type: p.station, pile: Number(p.pile) || 1, warper: p.station === 'ils' && p.warper === '1', belt: Number(p.belt) } : null,
           sorter: Number(p.sorter),
           belt: Number(p.belt),
           power: p.power,
@@ -1392,7 +1396,7 @@ self.onmessage = async (ev) => {
           limits: { maxWidth: p.maxwidth ? Number(p.maxwidth) : null, maxHeight: p.maxheight ? Number(p.maxheight) : null },
         });
         const look = inspectBlueprint(text);
-        data = { ...look, text, zone, energy: flatEnergy(calc, look.buildings, p) };
+        data = { ...look, text, zone, stationCfg: stationCfg(text), energy: flatEnergy(calc, look.buildings, p) };
       } catch (e) {
         data = { error: e.message };
       }

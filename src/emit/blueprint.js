@@ -112,15 +112,19 @@ export function chainTiles(layout, chain) {
  * 最大充能功率 MW（星际站 30~300）、运输机最远路程 °（20~180）、运输船最远路程 光年（1~60，10000 是无限）、曲速启用路程 AU（0.5~60）、
  * 运输机 / 运输船起送量 %（1~100）、轨道采集器、翘曲器必备
  */
-const STATION_RANGES = { workEnergyPerTick: [30, 300], tripRangeOfDrones: [20, 180], tripRangeOfShips: [1, 60], warpEnableDistance: [0.5, 60], deliveryAmountOfDrones: [1, 100], deliveryAmountOfShips: [1, 100] };
-export function stationSettings(x) {
+const STATION_RANGES = {
+  ils: { workEnergyPerTick: [30, 300], tripRangeOfDrones: [20, 180], tripRangeOfShips: [1, 60], warpEnableDistance: [0.5, 60], deliveryAmountOfDrones: [1, 100], deliveryAmountOfShips: [1, 100] },
+  pls: { workEnergyPerTick: [6, 60], tripRangeOfDrones: [20, 180], deliveryAmountOfDrones: [1, 100] },
+};
+export function stationSettings(x, type = 'ils') {
+  const pls = type === 'pls' || type === 2103;
   const out = {};
-  for (const [k, [lo, hi]] of Object.entries(STATION_RANGES)) {
+  for (const [k, [lo, hi]] of Object.entries(STATION_RANGES[pls ? 'pls' : 'ils'])) {
     const v = Number(x?.[k]);
     if (k === 'tripRangeOfShips' && v === 10000) out[k] = v;
     else if (Number.isFinite(v) && v >= lo && v <= hi) out[k] = v;
   }
-  for (const k of ['includeOrbitCollector', 'warperNecessary']) if (typeof x?.[k] === 'boolean') out[k] = x[k];
+  if (!pls) for (const k of ['includeOrbitCollector', 'warperNecessary']) if (typeof x?.[k] === 'boolean') out[k] = x[k];
   return out;
 }
 
@@ -216,14 +220,13 @@ export function emitBlueprint(graph, layout, opt = {}) {
     return x ? { ...(role(x.localRole) != null ? { localRole: x.localRole } : null), ...(role(x.remoteRole) != null ? { remoteRole: x.remoteRole } : null), ...(x.max >= 0 && x.max <= 100000 ? { max: Math.round(x.max) } : null) } : null;
   };
   const stationB = [];
-  // 站型：星际物流运输站（2104，5 格 + 翘曲器仓）或行星内物流运输站（2103，4 格），plan/stations.js 接站时记在 layout.stationType
   const stationId = layout.stationType === 'pls' ? 2103 : 2104;
   for (const st of layout.stations || []) {
     const b = fresh(stationId);
     b.localOffset = at(st.x, st.y);
     b.yaw = [0, 0];
     const tpl = TEMPLATE.get(stationId).parameters;
-    const params = Object.assign(structuredClone(tpl), stationSettings(opt.stationPrefs?.station)); // 整站设置：玩家改过、记住的
+    const params = Object.assign(structuredClone(tpl), stationSettings(opt.stationPrefs?.station, stationId)); // 整站设置：玩家改过、记住的
     params.storage = params.storage.map(() => ({ itemId: 0, localRole: 0, remoteRole: 0, max: 0, lockAmount: 0 }));
     st.items.forEach((it, i) => {
       // 翘曲器格（左栏「物流站格子」）：本地仓储、星际需求，站自己的运输船用；上限 1000

@@ -19,7 +19,7 @@ const KIND = { 2302: 'smelter', 2315: 'smelter', 2319: 'smelter', 2303: 'assembl
 const FOOT = { smelter: [2.4, 2.4], assembler: [3.2, 3.2], lab: [4.3, 4.3], chemical: [6.8, 4, 0, 0.5], refinery: [2.8, 5.6, 0, -0.4], collider: [9, 5, -0.3, 0] };
 const BELTS = new Set([2001, 2002, 2003]);
 const SORTERS = new Set([2011, 2012, 2013, 2014]);
-const STATION = 2104;
+const STATIONS = new Set([2103, 2104]);
 const COATER = 2313;
 const F3 = (v) => Math.round(v * 1000) / 1000;
 const LATIN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -39,7 +39,7 @@ export function beltlessSvg(buildings, icon = () => null, parts = null) {
   const byIdx = new Map(buildings.map((b) => [b.index, b]));
   const isBelt = (b) => !!b && BELTS.has(b.itemId);
   const isMachine = (b) => !!b && !!KIND[b.itemId];
-  const isStation = (b) => !!b && b.itemId === STATION;
+  const isStation = (b) => !!b && STATIONS.has(b.itemId);
   // 带子区：机器、供电以外，除了接着机器的分拣器（同 src/beltless/repack.js 整块挪的那些）；接了站时按块分
   const inZone = (b) => !isMachine(b) && b.itemId !== 2201 && b.itemId !== 2212 && !(SORTERS.has(b.itemId) && (isMachine(byIdx.get(b.in)) || isMachine(byIdx.get(b.out))));
   const partOf = new Map((parts ?? []).flatMap((p, k) => p.members.map((i) => [i, k])));
@@ -181,8 +181,9 @@ export function beltlessSvg(buildings, icon = () => null, parts = null) {
     } else if (b.itemId === COATER) {
       (g ? g.devices : arms).push(deviceShape('coater', ax, ay));
       if (g) zgrow(g, ax, ay, yawOf(b) % 180 ? 1.5 : 0.5, yawOf(b) % 180 ? 0.5 : 1.5);
-    } else if (b.itemId === STATION) {
-      (g ? g.base : arms).push(stationShape(ax, ay, `T${++stations}`, { hatch: 'bl-hatch', text }));
+    } else if (isStation(b)) {
+      const no = ++stations;
+      (g ? g.base : arms).push(`<g class="station" data-station="${no - 1}"><title>物流站 T${no} · 点一下看站口、存储，可以改供需和上限</title>${stationShape(ax, ay, `T${no}`, { hatch: 'bl-hatch', text })}</g>`);
       grow(ax - 3.5, ay - 3.5);
       grow(ax + 3.5, ay + 3.5);
       if (g) zgrow(g, ax, ay, 3.5, 3.5);

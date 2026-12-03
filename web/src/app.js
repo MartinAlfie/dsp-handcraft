@@ -254,7 +254,7 @@ const PILL_ICONS = {
 const pillIcon = (name) => `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${PILL_ICONS[name] ?? ''}</svg>`;
 // 按钮上的图标同计算器那排下拉：选中的那种设备、物流设施的游戏图标；不配电、不增产用那样东西的图标去色调淡（同计算器的「不喷增产剂」）；
 // 只用传送带，或者还没有游戏图标（没有 icons/ 目录）时用线条图标
-const PILL_ITEM = { power: { tesla: 2201, substation: 2212 }, logistics: { box: 2101, station: 2104 }, belt: { 1: 2001, 2: 2002, 3: 2003 }, spray: { 1: 1141, 2: 1142, 3: 1143, '1|speed': 1141, '2|speed': 1142, '3|speed': 1143 } };
+const PILL_ITEM = { power: { tesla: 2201, substation: 2212 }, logistics: { box: 2101, station: 2104, ils: 2104, pls: 2103 }, belt: { 1: 2001, 2: 2002, 3: 2003 }, spray: { 1: 1141, 2: 1142, 3: 1143, '1|speed': 1141, '2|speed': 1142, '3|speed': 1143 } };
 const PILL_OFF = { power: 2201, spray: 1141 }; // 不配电：电力感应塔；不增产：增产剂 Mk.I
 function pillIconOf(name, value) {
   const off = PILL_ITEM[name] && !(value in PILL_ITEM[name]) ? PILL_OFF[name] : undefined;
@@ -267,14 +267,15 @@ const legendOf = (field) => field.querySelector('legend').firstChild.textContent
 const pillText = (radio) => radio.nextElementSibling.dataset.pill || radio.nextElementSibling.textContent;
 // 带二级菜单的项：「分拣器」的集装分拣器挂「集装分拣器改良」等级（pilertech），「物流方式」的物流站挂「运输站集装物流」等级（pile）。
 // 等级也是左栏里藏着的一组单选，二级菜单照它生成，最上面一行是那组的图例；选一级 = 勾上那一项 + 记下这一级，按钮上的字不变
-const PILL_SUBS = { sorter: { value: '2014', option: 'pilertech' }, logistics: { value: 'station', option: 'pile' } };
+const PILL_SUBS = { sorter: { values: ['2014'], option: 'pilertech' }, logistics: { values: ['ils', 'pls'], option: 'pile' } };
+const PILL_ADDS = { logistics: { field: 'station', values: ['ils', 'pls'] } };
 /** 下拉菜单里的一项；挂着二级菜单的再加右边的 ▸（能点，触屏靠它开关）和二级菜单 */
 function pillItem(name, el) {
   const item = (attrs = '') => `<button type="button" role="menuitemradio" tabindex="-1" data-value="${esc(el.value)}"${attrs}>${esc(pillText(el))}</button>`;
   // 喷增产剂的下拉按「加速 / 增产」分组：小标题写在藏着的单选上（不进 data-value，不影响键盘导航）
   const group = el.dataset.pillGroup ? `<div class="pill-group" role="presentation">${esc(el.dataset.pillGroup)}</div>` : '';
   const sub = PILL_SUBS[name];
-  const field = sub?.value === el.value && document.querySelector(`.seg[data-name="${sub.option}"]`);
+  const field = sub?.values.includes(el.value) && document.querySelector(`.seg[data-name="${sub.option}"]`);
   if (!field) return group + item();
   const head = legendOf(field);
   const levels = [...field.querySelectorAll('input[type="radio"]')].map((r) => `<button type="button" role="menuitemradio" tabindex="-1" data-sub-value="${esc(r.value)}">${esc(pillText(r))}${r.nextElementSibling.dataset.note ? `<span class="pill-note">${esc(r.nextElementSibling.dataset.note)}</span>` : ''}</button>`).join('');
@@ -290,7 +291,12 @@ function initPills() {
     wrap.className = 'pill-wrap';
     wrap.dataset.option = name;
     wrap.dataset.label = legendOf(field);
-    wrap.innerHTML = `<button type="button" class="pill" aria-haspopup="menu" aria-expanded="false"><span class="pill-ico" aria-hidden="true"></span><span class="pill-text"></span></button><div class="pill-menu" role="menu" aria-label="${esc(wrap.dataset.label)}">${[...field.querySelectorAll('input[type="radio"]')].map((el) => pillItem(name, el)).join('')}</div>`;
+    const add = PILL_ADDS[name];
+    const radios = [
+      ...[...field.querySelectorAll('input[type="radio"]')].filter((el) => !el.hasAttribute('data-pill-skip')),
+      ...(add ? [...document.querySelectorAll(`input[name="${add.field}"][type="radio"]`)].filter((el) => add.values.includes(el.value)) : []),
+    ];
+    wrap.innerHTML = `<button type="button" class="pill" aria-haspopup="menu" aria-expanded="false"><span class="pill-ico" aria-hidden="true"></span><span class="pill-text"></span></button><div class="pill-menu" role="menu" aria-label="${esc(wrap.dataset.label)}">${radios.map((el) => pillItem(name, el)).join('')}</div>`;
     // 鼠标、焦点从外面进来：又可以弹出了；焦点离开就收起
     wrap.addEventListener('pointerenter', () => pillReady(wrap));
     wrap.addEventListener('focusin', (e) => !wrap.contains(e.relatedTarget) && pillReady(wrap));
@@ -390,6 +396,16 @@ function closePill(wrap, shut) {
 /** 选了一项：勾上藏着的单选、发 change（各处原有的处理照常跑），按钮上的字跟着换 */
 function pickPill(wrap, value) {
   closePill(wrap, true);
+  const add = PILL_ADDS[wrap.dataset.option];
+  if (add?.values.includes(value)) {
+    const radio = document.querySelector(`input[name="${add.field}"][value="${value}"]`);
+    if (radio && !radio.checked) {
+      radio.checked = true;
+      radio.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    syncOptionSelects();
+    return;
+  }
   const radio = document.querySelector(`input[name="${wrap.dataset.option}"][value="${value}"]`);
   if (radio && !radio.checked) {
     radio.checked = true;
@@ -449,7 +465,8 @@ document.querySelectorAll('input[name="logistics"]').forEach((el) => el.addEvent
 }));
 document.querySelectorAll('input[name="station"], input[name="supply"]').forEach((el) => el.addEventListener('change', () => {
   if (el.value && el.name === 'supply') state.boxPick = el.value;
-  if (el.value && el.name === 'station') state.stationPick = el.value; // 记住上次选的站类型（星际/行星内），再点「物流站」沿用
+  if (el.value && el.name === 'station') state.stationPick = el.value;
+  readOptions();
   syncLogistics();
   saveSettings();
 }));
@@ -480,10 +497,14 @@ function syncOptionSelects() {
   });
   syncPills();
 }
+function pillCurrent(name) {
+  const cur = document.querySelector(`input[name="${name}"]:checked`);
+  return name === 'logistics' && cur?.value === 'station' ? document.querySelector('input[name="station"]:checked') ?? cur : cur;
+}
 /** 图纸上方那排按钮：写当前选的，菜单里勾上当前那项 */
 function syncPills() {
   document.querySelectorAll('.pill-wrap').forEach((wrap) => {
-    const cur = document.querySelector(`input[name="${wrap.dataset.option}"]:checked`);
+    const cur = pillCurrent(wrap.dataset.option);
     const pill = wrap.querySelector('.pill');
     const text = wrap.querySelector('.pill-text');
     text.textContent = cur ? pillText(cur) : '';
@@ -1457,12 +1478,11 @@ $('labstack').addEventListener('change', () => {
 });
 // 「物流方式」的子选项：箱子的两项只在传送带+箱子时有，翘曲器格只在接物流站时有（站出货叠几层在顶栏「物流站」的二级菜单里）
 function togglePile() {
-  const connected = !!document.querySelector('input[name="station"]:checked')?.value;
-  const boxed = !connected && !!document.querySelector('input[name="supply"]:checked')?.value; // 「物流方式」选了传送带+箱子
+  const station = document.querySelector('input[name="station"]:checked')?.value;
+  const boxed = !station && !!document.querySelector('input[name="supply"]:checked')?.value; // 「物流方式」选了传送带+箱子
   $('supply-field').hidden = !boxed; // 箱子（左侧一列仓组）的大小只在传送带+箱子时有
   $('dist-field').hidden = !boxed; // 物流配送器：同上
-  $('warper-field').hidden = !connected; // 翘曲器格只在接物流站时有意义（增产剂格不用选：喷增产剂就留）
-  $('station-field').hidden = !connected; // 站型（星际/行星内）只在接物流站时选
+  $('warper-field').hidden = station !== 'ils'; // 翘曲器格只在接星际物流站时有意义（增产剂格不用选：喷增产剂就留）
 }
 document.querySelectorAll('input[name="station"], input[name="supply"]').forEach((el) => el.addEventListener('change', togglePile));
 $('ext-list').addEventListener('click', (e) => {
@@ -1755,7 +1775,7 @@ const arrangement = () => (!flat?.zone ? {} : flat.zone.parts ? { partShift: fla
 /** 点「生成蓝图」：照现在的设置出；接不接站没变的话，图上拖过的位置留着（放不下了后台照默认的放） */
 function genFlat() {
   const params = buildParams();
-  const same = !!flat && (flatReq?.params.station === 'ils') === (params.station === 'ils');
+  const same = !!flat && flatReq?.params.station === params.station;
   flatKeep = !!flat;
   setStatus('正在生成无带蓝图…');
   requestBeltless({ params, ...(same ? arrangement() : {}) });
@@ -1787,7 +1807,7 @@ function showFlat(data, keepView = false) {
   if (data.check.warnings.length) console.info('[dsp-handcraft] 无带蓝图检查提醒：\n' + data.check.warnings.map((x) => `- ${x}`).join('\n'));
   // 不接站时回信回来之前又拖过的，图上照拖到的画
   const place = keepView && flat?.place && !parts ? flat.place : data.zone && { side: data.zone.side, offset: data.zone.offset };
-  flat = { text: data.text, zone: data.zone, place, moves: parts?.map(() => [0, 0]) ?? null, targets: handoff.targets.map((t) => ({ id: t.id, rate: t.rate })), ...drawn, far: far.size, issues };
+  flat = { text: data.text, blueprint: data.text, stationCfg: data.stationCfg ?? [], zone: data.zone, place, moves: parts?.map(() => [0, 0]) ?? null, targets: handoff.targets.map((t) => ({ id: t.id, rate: t.rate })), ...drawn, far: far.size, issues };
   if (!flatWait)
     setStatus(
       data.zone?.shiftRejected ? '拖到的位置放不下（压到机器、和别的块重叠或两站太近），照原来的位置出了'
@@ -1832,17 +1852,32 @@ function showFlat(data, keepView = false) {
   $('copy-top').hidden = false;
   $('copy-top').textContent = '复制蓝图';
   zoneStale();
-  const listOf = (ids) => ids.map((id) => esc(byId.get(id)?.name ?? id)).join('、');
   $('notes').closest('.panel').hidden = true; // 无带蓝图不报规则警告（DSQ 的槽位写法、隔空连带子是无带流本来的样子），逐条的进控制台
-  const stations = data.zone?.stations;
-  $('ports').innerHTML = stations
-    ? stations.map(({ items }, i) => {
-        const ids = (kind) => items.filter((it) => it.kind === kind).map((it) => it.itemId);
-        return `<li>物流站 ${i + 1}：${[ids('in').length ? `需求 ${listOf(ids('in'))}` : '', ids('out').length ? `供应 ${listOf(ids('out'))}` : ''].filter(Boolean).join('，')}</li>`;
-      }).join('') + warperNote(data.zone.warper, stations.findIndex((st) => st.warper) + 1)
-    : (data.zone?.stationSkip ? `<li class="err">${data.zone.stationSkip === 'spray' ? '喷了增产剂的线还接不了物流站（喷涂机和增产剂带要跟着挪）' : '物流站接不上'}，带子区的口照原样留着</li>` : '') +
-      ([flat.ends.in.length ? `<li>原料从带子区这几条带的带头送进来：${listOf(flat.ends.in)}</li>` : '', flat.ends.out.length ? `<li>产物从带尾出来：${listOf(flat.ends.out)}</li>` : ''].join('') || '<li>没有标出进出口的带子</li>');
+  fillFlatPorts();
   if (issues.length) console.info('[dsp-handcraft] 无带蓝图检查：\n' + issues.map((x) => `- ${x}`).join('\n'));
+}
+function fillFlatPorts() {
+  if (!flat) return;
+  const listOf = (ids) => ids.map((id) => esc(byId.get(id)?.name ?? id)).join('、');
+  const stations = flat.zone?.stations;
+  if (!stations) {
+    $('ports').innerHTML =
+      (flat.zone?.stationSkip ? `<li class="err">${flat.zone.stationSkip === 'spray' ? '喷了增产剂的线还接不了物流站（喷涂机和增产剂带要跟着挪）' : '物流站接不上'}，带子区的口照原样留着</li>` : '') +
+      ([flat.ends.in.length ? `<li>原料从带子区这几条带的带头送进来：${listOf(flat.ends.in)}</li>` : '', flat.ends.out.length ? `<li>产物从带尾出来：${listOf(flat.ends.out)}</li>` : ''].join('') || '<li>没有标出进出口的带子</li>');
+    return;
+  }
+  const roleTxt = (x) => (x.localRole === x.remoteRole ? ROLE_NAMES[x.localRole] : `本地${ROLE_NAMES[x.localRole]}、星际${ROLE_NAMES[x.remoteRole]}`);
+  $('ports').innerHTML = stations.map((st, k) => {
+    const cfg = flat.stationCfg?.[k];
+    const items =
+      cfg?.storage.filter((x) => x.itemId).map((x) => `${esc(byId.get(x.itemId)?.name ?? x.itemId)}（${roleTxt(x)}，上限 ${x.max}）`).join('、') ??
+      st.items.map((it) => `${esc(byId.get(it.itemId)?.name ?? it.itemId)}（${it.kind === 'in' ? '需求' : '供应'}）`).join('、');
+    const ps = (cfg?.slots ?? [])
+      .map((sl, i) => (sl.dir ? `${i + 1} 号口${sl.dir === 1 ? '出' : '进'} ${esc(byId.get(cfg.storage[sl.storageIdx - 1]?.itemId)?.name ?? '')}` : ''))
+      .filter(Boolean)
+      .join('，');
+    return `<li>物流站 ${k + 1}${Number.isFinite(st.x) ? `（中心第 <span class="num">${st.x}</span> 列、第 <span class="num">${st.y}</span> 行）` : ''}：${items}${ps ? `。${ps}` : ''}</li>`;
+  }).join('') + warperNote(flat.zone.warper, stations.findIndex((st) => st.warper) + 1);
 }
 /** 接站时翘曲器怎么放的（station.js 的 linkWarpers）；home：存翘曲器的是第几座站 */
 function warperNote(w, home) {
@@ -2136,19 +2171,21 @@ const SPRAY_IDS = [1141, 1142, 1143];
 const SLOT_AT = { 0: [1, 2], 1: [0, 2], 2: [-1, 2], 3: [-2, 1], 4: [-2, 0], 5: [-2, -1], 6: [-1, -2], 7: [0, -2], 8: [1, -2], 9: [2, -1], 10: [2, 0], 11: [2, 1] };
 // 物流站设置：键、名字、滑条范围和步长、显示；运输船最远路程滑到 61 是无限（蓝图里存 10000）
 const STATION_SETS = [
-  { k: 'workEnergyPerTick', name: '最大充能功率', min: 30, max: 300, step: 1, show: (v) => `${v} MW` },
+  { k: 'workEnergyPerTick', name: '最大充能功率', min: { ils: 30, pls: 6 }, max: { ils: 300, pls: 60 }, step: 1, show: (v) => `${v} MW` },
   { k: 'tripRangeOfDrones', name: '运输机最远路程', min: 20, max: 180, step: 1, show: (v) => `${v}°` },
-  { k: 'tripRangeOfShips', name: '运输船最远路程', min: 1, max: 61, step: 1, show: (v) => (v > 60 ? '∞' : `${v} ly`), get: (v) => (v > 60 ? 10000 : v), put: (v) => (v > 60 ? 61 : v) },
-  { k: 'warpEnableDistance', name: '曲速启用路程', min: 0.5, max: 60, step: 0.5, show: (v) => `${v} AU` },
+  { k: 'tripRangeOfShips', name: '运输船最远路程', min: 1, max: 61, step: 1, ils: true, show: (v) => (v > 60 ? '∞' : `${v} ly`), get: (v) => (v > 60 ? 10000 : v), put: (v) => (v > 60 ? 61 : v) },
+  { k: 'warpEnableDistance', name: '曲速启用路程', min: 0.5, max: 60, step: 0.5, ils: true, show: (v) => `${v} AU` },
   { k: 'deliveryAmountOfDrones', name: '运输机起送量', min: 1, max: 100, step: 1, show: (v) => `${v}%` },
-  { k: 'deliveryAmountOfShips', name: '运输船起送量', min: 1, max: 100, step: 1, show: (v) => `${v}%` },
+  { k: 'deliveryAmountOfShips', name: '运输船起送量', min: 1, max: 100, step: 1, ils: true, show: (v) => `${v}%` },
 ];
-const MAX_CAP = 10000; // 上限滑条到 10000（星际站一格的基础容量；比它大的照原值、滑条放宽到 20000）
+const rangeOf = (v, type) => (typeof v === 'number' ? v : v[type]);
+const MAX_CAP = { ils: 10000, pls: 5000 }; // 一格的基础容量；比它大的照原值、滑条放宽到两倍
+const stationData = () => last ?? flat;
 let patchId = 0;
 const patchWaiters = new Map();
 let patchChain = Promise.resolve(); // 一次改一处，按顺序来：后一次在前一次改好的字符串上改
 function selectStation(k) {
-  if (busy || !last?.stationCfg?.[k]) return;
+  if (busy || !stationData()?.stationCfg?.[k]) return;
   view.station = k;
   view.machine = null;
   renderStation();
@@ -2267,7 +2304,7 @@ function stationDiagram(cfg) {
     marks.push(`<g><title>${i + 1} 号口 · ${out ? '出站' : '进站'} · ${esc(name)}</title><path d="M${bx - side[1] * 0.2} ${by - side[0] * 0.2}L${ax} ${ay}L${bx + side[1] * 0.2} ${by + side[0] * 0.2}Z" fill="${out ? '#9ad0f5' : '#ffd166'}"/><g transform="translate(${ix} ${iy}) scale(1.36)">${drawIcon(it) ?? ''}</g></g>`);
   });
   const o = 'M-1.9 -2.5H1.9L2.5 -1.9V1.9L1.9 2.5H-1.9L-2.5 1.9V-1.9Z';
-  return `<svg class="st-map" viewBox="-4.6 -4.6 9.2 9.2" aria-hidden="true"><g${last.model.rotated ? ' transform="rotate(90)"' : ''}><path d="${o}" fill="#112f52" stroke="#cfe0f2" stroke-width="0.1"/><circle r="1.5" fill="none" stroke="#7f9fc2" stroke-width="0.05"/>${marks.join('')}</g><text y="0.3" text-anchor="middle" font-size="0.85" fill="#e6f0ff" font-weight="600">T${view.station + 1}</text></svg>`;
+  return `<svg class="st-map" viewBox="-4.6 -4.6 9.2 9.2" aria-hidden="true"><g${last?.model?.rotated ? ' transform="rotate(90)"' : ''}><path d="${o}" fill="#112f52" stroke="#cfe0f2" stroke-width="0.1"/><circle r="1.5" fill="none" stroke="#7f9fc2" stroke-width="0.05"/>${marks.join('')}</g><text y="0.3" text-anchor="middle" font-size="0.85" fill="#e6f0ff" font-weight="600">T${view.station + 1}</text></svg>`;
 }
 /** 滑条填色到当前值（和游戏里的条一样左边白） */
 const fillSlider = (el) => el.style.setProperty('--p', `${((el.value - el.min) / (el.max - el.min)) * 100}%`);
@@ -2275,10 +2312,13 @@ function renderStation() {
   renderMachine(); // 两个小窗共用一个位置：开着哪个画哪个
   const box = $('station-info');
   const k = view.station;
-  const cfg = k != null ? last?.stationCfg?.[k] : null;
+  const cfg = k != null ? stationData()?.stationCfg?.[k] : null;
   box.hidden = !cfg;
   if (!cfg) return;
   $('station-title').textContent = `物流站 T${k + 1}`;
+  const pls = cfg.type === 2103;
+  const type = pls ? 'pls' : 'ils';
+  const capBase = MAX_CAP[type];
   const rows = cfg.storage
     .map((x, i) => {
       if (!x.itemId) return '<div class="st-row is-empty"><span class="st-ico"><span class="st-hole"></span></span><span class="st-empty">空栏位</span></div>';
@@ -2286,22 +2326,24 @@ function renderStation() {
       const ports = cfg.slots.filter((sl) => sl.dir && sl.storageIdx === i + 1);
       const portTxt = ports.length ? `${ports.length} 个口${ports.every((sl) => sl.dir === 1) ? '出站' : ports.every((sl) => sl.dir === 2) ? '进站' : '进出'}` : '没接带子';
       const keep = x.itemId === 1210 || SPRAY_IDS.includes(x.itemId) ? '<span class="st-keep" title="改了会记住，以后生成的蓝图也这样设">记住</span>' : '';
-      const cap = Math.max(MAX_CAP, x.max > MAX_CAP ? 20000 : 0);
+      const cap = Math.max(capBase, x.max > capBase ? capBase * 2 : 0);
       const role = (key, side) => `<button type="button" class="st-role r${x[key]}" data-k="${key}" data-v="${x[key]}" title="点一下换：供应 → 需求 → 仓储">${side}${ROLE_NAMES[x[key]]}</button>`;
-      return `<div class="st-row r${x.remoteRole}" data-i="${i}"><span class="st-ico">${pic(it)}</span><div class="st-mid"><div class="st-name"><b>${esc(it.name)}</b><small>${portTxt}</small>${keep}</div><div class="st-cap">上限 <b class="num">${x.max}</b></div><input type="range" class="st-slider" data-k="max" min="0" max="${cap}" step="100" value="${x.max}" aria-label="${esc(it.name)}上限"></div><div class="st-btns">${role('localRole', '本地')}${role('remoteRole', '星际')}</div></div>`;
+      return `<div class="st-row r${pls ? 0 : x.remoteRole}" data-i="${i}"><span class="st-ico">${pic(it)}</span><div class="st-mid"><div class="st-name"><b>${esc(it.name)}</b><small>${portTxt}</small>${keep}</div><div class="st-cap">上限 <b class="num">${x.max}</b></div><input type="range" class="st-slider" data-k="max" min="0" max="${cap}" step="100" value="${x.max}" aria-label="${esc(it.name)}上限"></div><div class="st-btns">${role('localRole', '本地')}${pls ? '' : role('remoteRole', '星际')}</div></div>`;
     })
     .join('');
   const set = cfg.set ?? {};
-  const sets = STATION_SETS.filter((d) => set[d.k] != null)
+  const sets = STATION_SETS.filter((d) => set[d.k] != null && !(pls && d.ils))
     .map((d) => {
       const v = d.put ? d.put(set[d.k]) : set[d.k];
-      return `<label class="st-set-row"><span>${d.name}</span><input type="range" class="st-slider" data-s="${d.k}" min="${d.min}" max="${d.max}" step="${d.step}" value="${v}"><b class="num">${d.show(v)}</b></label>`;
+      return `<label class="st-set-row"><span>${d.name}</span><input type="range" class="st-slider" data-s="${d.k}" min="${rangeOf(d.min, type)}" max="${rangeOf(d.max, type)}" step="${d.step}" value="${v}"><b class="num">${d.show(v)}</b></label>`;
     })
     .join('');
-  const checks = [['includeOrbitCollector', '轨道采集器'], ['warperNecessary', '翘曲器必备']]
-    .filter(([key]) => set[key] != null)
-    .map(([key, name]) => `<label class="st-check"><input type="checkbox" data-s="${key}"${set[key] ? ' checked' : ''}>${name}</label>`)
-    .join('');
+  const checks = pls
+    ? ''
+    : [['includeOrbitCollector', '轨道采集器'], ['warperNecessary', '翘曲器必备']]
+        .filter(([key]) => set[key] != null)
+        .map(([key, name]) => `<label class="st-check"><input type="checkbox" data-s="${key}"${set[key] ? ' checked' : ''}>${name}</label>`)
+        .join('');
   $('station-body').innerHTML =
     `${stationDiagram(cfg)}<div class="st-rows">${rows}</div>` +
     `<h3 class="st-h">物流站设置<small>整张图的站一起改，会记住</small></h3><div class="st-sets">${sets}<div class="st-checks">${checks}</div></div>` +
@@ -2335,6 +2377,12 @@ function patchStationOf(d, k, storage, set) {
       }
       d.blueprint = r.blueprint;
       d.stationCfg = r.stationCfg;
+      if (d === flat) {
+        d.text = r.blueprint;
+        zoneStale();
+        fillFlatPorts();
+        return;
+      }
       if (last !== d) return; // 又生成了一张，这张不显示了
       // 面板不重画（滑条、按钮已经是新值，重画会丢焦点），只换蓝图字符串和「接口」那栏
       $('bp').value = outBlueprint(d.blueprint);
@@ -2345,10 +2393,12 @@ function patchStationOf(d, k, storage, set) {
 /** 存储第 i 格改了：读这一行现在的值交给后台；翘曲器、增产剂那格记住 */
 function storageChanged(row) {
   const k = view.station;
-  const d = last;
+  const d = stationData();
   if (k == null || !d) return;
   const i = Number(row.dataset.i);
-  const val = { localRole: Number(row.querySelector('[data-k="localRole"]').dataset.v), remoteRole: Number(row.querySelector('[data-k="remoteRole"]').dataset.v), max: Number(row.querySelector('[data-k="max"]').value) };
+  const localRole = Number(row.querySelector('[data-k="localRole"]').dataset.v);
+  const remote = row.querySelector('[data-k="remoteRole"]');
+  const val = { localRole, remoteRole: remote ? Number(remote.dataset.v) : localRole, max: Number(row.querySelector('[data-k="max"]').value) };
   const itemId = d.stationCfg[k].storage[i].itemId;
   const keep = itemId === 1210 ? 'warper' : SPRAY_IDS.includes(itemId) ? 'spray' : null;
   if (keep) {
@@ -2383,12 +2433,13 @@ $('station-body').addEventListener('change', (e) => {
   const el = e.target;
   if (el.dataset.k === 'max') return storageChanged(el.closest('.st-row'));
   const key = el.dataset.s;
-  if (!key || !last || view.station == null) return;
-  const d = STATION_SETS.find((x) => x.k === key);
-  const v = el.type === 'checkbox' ? el.checked : d.get ? d.get(Number(el.value)) : Number(el.value);
+  const d = stationData();
+  if (!key || !d || view.station == null) return;
+  const set = STATION_SETS.find((x) => x.k === key);
+  const v = el.type === 'checkbox' ? el.checked : set.get ? set.get(Number(el.value)) : Number(el.value);
   state.stationPrefs = { ...state.stationPrefs, station: { ...state.stationPrefs?.station, [key]: v } };
   saveSettings();
-  patchStationOf(last, view.station, [], { [key]: v });
+  patchStationOf(d, view.station, [], { [key]: v });
 });
 
 /** 简介框：选着线路写线路简介，选着工厂写工厂的介绍 */

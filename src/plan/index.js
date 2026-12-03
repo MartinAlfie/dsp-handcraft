@@ -11,7 +11,7 @@ import { buildGraph } from './graph.js';
 import { optimize, mergeRounds, precompute, cachedRank, rankCands, adoptCands } from './place.js';
 import { addPower, placePower, fitPlacement } from './power.js';
 import { spaceStats } from '../metrics/space.js';
-import { attachStations, linkWarpers, cropToContent } from './stations.js';
+import { attachStations, linkWarpers, cropToContent, stationSlots } from './stations.js';
 import { groundRoutes, groundOptions } from './ground.js';
 import { rerouteBelts, rerouteOptions, beltStats, rerouteWorse } from './reroute.js';
 import { addAddons, needsStacking } from './addons.js';
@@ -118,6 +118,7 @@ export function finishOne(cand, ctx) {
   const { station, power, powerOptions, maxWidth, maxHeight, noGrounding, ground = null, aw = 1, spray = 0, sprayItems = null, sprayTo = null, pile = false, sprayRate = 0, supply = null, sorter = 2013, storeLayers = 15, stackCap = 0, sorterStack = 1 } = ctx;
   // 后处理改的是自己的一份。接物流站（edge）时 attachStations 自己先复制一份再改，供电预选只读布局，这里不用先复制
   let L = station?.place !== 'edge' ? structuredClone(cand.layout) : cand.layout;
+  if (station && station.place !== 'edge') L.stationType = station.type;
   // 搜索代价里除了面积和带数以外的部分（惩罚、分拣器长度、叠层……），后处理不改变它们
   const other = L.cost - (L.area + (L.powerPlan?.extraArea ?? 0)) * aw - L.belts;
   // 段两头没用上的那一格裁掉（见 trimSegmentEnds），裁在搜索之后，不进代价
@@ -296,7 +297,7 @@ function* planFrame(calc, options) {
   const target = options.targetSpace ?? TARGET_SPACE;
   const routeOptions = { ...options.routeOptions };
   delete routeOptions.station;
-  if (station?.place === 'side') routeOptions.station = { type: station.type, stack: station.stack, slots: station.slots };
+  if (station?.place === 'side') routeOptions.station = { type: station.type, stack: station.stack, slots: station.slots && { ...station.slots, cap: stationSlots(station.type) } };
   if (station?.place === 'edge') Object.assign(routeOptions, { externalStack: station.stack, stationHoles: options.stationHoles ?? true, freeEnds: options.freeEnds ?? true, stationSlots: station.slots, stationType: station.type });
   // 箱子供货的左侧一列仓组（不接物流站时，plan/storage.js 的 isColumnSupply）：出入口都在左边（route.js 的 leftPorts；routeOptions 里写明的为准）
   if (!station && isColumnSupply(options.supply) && routeOptions.leftPorts == null) routeOptions.leftPorts = true;
@@ -397,7 +398,7 @@ function* planFrame(calc, options) {
     // 所有候选都接不上站：改用靠左侧的站列重新搜索（不是悄悄丢掉物流站）
     fallback = true;
     station.place = 'side';
-    routeOptions.station = { stack: station.stack, slots: station.slots };
+    routeOptions.station = { type: station.type, stack: station.stack, slots: station.slots && { ...station.slots, cap: stationSlots(station.type) } };
     delete routeOptions.externalStack;
     delete routeOptions.stationHoles;
     delete routeOptions.freeEnds;

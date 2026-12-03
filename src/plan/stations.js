@@ -6,9 +6,6 @@ import { sprayGuards } from './layout/elevation.js';
 import { STATION_CLEAR, STATION_EW, STATION_GAP, STATION_GAP_PLS, STATION_HALF, stationSpan, realItem } from '../gamedata.js';
 import { WARPER, STATION_SLOTS, gapEnd, keepFreeSlot, stationItemCap } from './layout/shared.js';
 
-// 站型：星际物流运输站（2104，5 格 + 翘曲器仓，两站 ≥ 29 m）与行星内物流运输站（2103，4 格，两站 ≥ 15 m）
-export const STATION_TYPES = { ils: 2104, pls: 2103 };
-export const stationItemId = (type) => STATION_TYPES[type] ?? 2104;
 export const stationSlots = (type) => (type === 'pls' ? 4 : STATION_SLOTS);
 export const stationGap = (type) => (type === 'pls' ? STATION_GAP_PLS : STATION_GAP);
 
@@ -758,9 +755,9 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
   const fitCells = [];
   for (const set of [O.solid, O.ground, O.projection, O.gapNear]) if (set) intCells(set, fitCells);
   L.stations = [];
-  L.stationType = type; // 出蓝图时按它选站型（emit/blueprint.js）
+  L.stationType = type;
   const gap = stationGap(type);
-  const capSlots = slots && slots.cap == null ? { ...slots, cap: stationSlots(type) } : slots;
+  const capSlots = { ...(slots ?? {}), cap: slots?.cap ?? stationSlots(type) };
   const groups = stationGroups(L, capSlots);
   // 只有一段的原料带（不串通道、不喷涂、段上全是取料口）流向无所谓：接站时哪头离站位近就从哪头进料，用了另一头就把这一段翻过来
   // （不翻的话站在另一边时，接线要沿着段绕回段头，成一个「小 C」白费一截带子）。段间高架、产物的段一律不动；搜索不管这个

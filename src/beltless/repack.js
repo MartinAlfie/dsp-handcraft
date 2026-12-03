@@ -364,7 +364,6 @@ function packShelves(units, W, overBody, street = null, holes = null, band = nul
  *   parts: [{ kind, members 建筑编号, box, center 站心, shift }]（接了站时）, span 站心至少隔几格 } }
  */
 export function repack(buildings, opt = {}) {
-  // 站型（星际/行星内）：station.js 的 STATION 决定出哪座站、SPAN 决定两站至少隔几格，接站前按 opt.station.type 设好
   setStation(opt.station?.type);
   // 不配电（opt.power 空）：不放任何供电设施，也不做那些为放塔留空位/供电道的排布。repackOnce 里 missed/uncovered 会是空/0，
   // 下面所有「够不着的点再补空位」的分支自然跳过，只按紧密排布挑一次。
@@ -891,7 +890,12 @@ function repackOnce(buildings, opt) {
         const [lx, ly] = quarter(-p.k, [x - p.tx, y - p.ty]);
         return lx >= zx0 - 1 && lx <= zx1 + 1 && ly >= zy0;
       };
-    zoneAt = { side: want.side, offset, zone: block, machines: m, box: p.box, stations: attached?.stations ?? null, stationSkip: opt.skipped ?? (opt.station && !attached ? (tried?.skip ?? 'other') : null), span: SPAN, shiftRejected: !!attached?.shiftRejected, warper: attached?.warper ?? null, limitMiss: limited && !best.fit };
+    const stationCenters = attached && attached.parts.filter((q) => q.kind === 'station').map((q, i) => {
+      const s = attached.stations[i];
+      const [dx, dy] = q.shift ?? [0, 0];
+      return { ...s, x: s.x + dx, y: s.y + dy };
+    });
+    zoneAt = { side: want.side, offset, zone: block, machines: m, box: p.box, stations: stationCenters || null, stationSkip: opt.skipped ?? (opt.station && !attached ? (tried?.skip ?? 'other') : null), span: SPAN, shiftRejected: !!attached?.shiftRejected, warper: attached?.warper ?? null, limitMiss: limited && !best.fit };
   }
 
   // 新的建筑表：DSQ 的电力感应塔不要了，重新编号

@@ -3191,7 +3191,7 @@ class Blueprint {
       v.setInt32(pos * Int32Array.BYTES_PER_ELEMENT, value, true);
     }
     const stationDesc = {
-      maxItemKind: 3,
+      maxItemKind: 4,
       numSlots: 12,
     };
     const interstellarStationDesc = {
@@ -3207,6 +3207,18 @@ class Blueprint {
       storage: { base: 0, stride: 6 },
       slots: { base: 192, stride: 4 },
     };
+    const stationRaw = {
+      energy: (mw) => Math.round((mw * 50000) / 3),
+      drones: (deg) => Math.round(Math.sin(((90 - deg) * Math.PI) / 180) * 100000000),
+      ships: (ly) => Math.round(ly * 24000),
+      warp: (au) => Math.round(au * 40000),
+    };
+    const stationValue = {
+      energy: (raw) => Math.round((raw / 5000) * 3) / 10,
+      drones: (raw) => 90 - Math.round((Math.asin(raw / 100000000) * 180) / Math.PI),
+      ships: (raw) => raw / 24000,
+      warp: (raw) => raw / 40000,
+    };
     function stationParamsParser(desc) {
       return {
         encodedSize() {
@@ -3214,11 +3226,11 @@ class Blueprint {
         },
         encode(p, a) {
           const base = stationParamsMeta.base;
-          setParam(a, base, p.workEnergyPerTick);
-          setParam(a, base + 1, p.tripRangeOfDrones * 100000000.0);
-          setParam(a, base + 2, p.tripRangeOfShips / 100.0);
+          setParam(a, base, stationRaw.energy(p.workEnergyPerTick));
+          setParam(a, base + 1, stationRaw.drones(p.tripRangeOfDrones));
+          setParam(a, base + 2, stationRaw.ships(p.tripRangeOfShips));
           setParam(a, base + 3, p.includeOrbitCollector ? 1 : -1);
-          setParam(a, base + 4, p.warpEnableDistance);
+          setParam(a, base + 4, stationRaw.warp(p.warpEnableDistance));
           setParam(a, base + 5, p.warperNecessary ? 1 : -1);
           setParam(a, base + 6, p.deliveryAmountOfDrones);
           setParam(a, base + 7, p.deliveryAmountOfShips);
@@ -3247,11 +3259,11 @@ class Blueprint {
           const result = {
             storage: [],
             slots: [],
-            workEnergyPerTick: getParam(a, base),
-            tripRangeOfDrones: getParam(a, base + 1) / 100000000.0,
-            tripRangeOfShips: getParam(a, base + 2) * 100.0,
+            workEnergyPerTick: stationValue.energy(getParam(a, base)),
+            tripRangeOfDrones: stationValue.drones(getParam(a, base + 1)),
+            tripRangeOfShips: stationValue.ships(getParam(a, base + 2)),
             includeOrbitCollector: getParam(a, base + 3) > 0,
-            warpEnableDistance: getParam(a, base + 4),
+            warpEnableDistance: stationValue.warp(getParam(a, base + 4)),
             warperNecessary: getParam(a, base + 5) > 0,
             deliveryAmountOfDrones: getParam(a, base + 6),
             deliveryAmountOfShips: getParam(a, base + 7),

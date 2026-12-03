@@ -13,6 +13,7 @@ export const COATER_W = 90e3;
 export const PILER_W = 144e3;
 export const STATION_IDLE_W = 60e3;
 export const STATION_CHARGE_W = 30e6;
+export const STATION_CHARGE_W_PLS = 12e6;
 /** 喷了 Mk.I~Mk.III 增产剂时工厂多耗的电 */
 export const SPRAY_POWER = [0, 0.3, 0.7, 1.5];
 // 待机功率（瓦）：游戏数据 idleEnergyPerTick × 60（从游戏资源解析的数据核对过）

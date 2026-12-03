@@ -23,7 +23,6 @@ const LIFT_SHIFT = 0.0016;
 // 站口那头先接几节空带子（不挂分拣器）：站立着的时候，拆了带子原地再贴，落在站身碰撞体里的带子放不下（站口那节和往外一节），
 // 留着站和这几节不拆，挂分拣器的带子都在站身外面
 const PORT_BUFFER = 4;
-// 站型：星际物流运输站 2104 / 行星内物流运输站 2103（repack.js 接站前按 opt.station.type 设 STATION）
 export let STATION = 2104;
 export const stationIdOf = (type) => (type === 'pls' ? 2103 : 2104);
 export function setStation(type) { STATION = stationIdOf(type); }
@@ -211,7 +210,7 @@ export function attachStations(B, zone, opt = {}) {
       else Object.assign(c.nodes[n - 1], { outputObjIdx: st.index, outputToSlot: q.slot });
       ride(c);
     });
-    stations.push({ x: cx, items, warper: k === warperAt });
+    stations.push({ x: cx, y: cy, items, warper: k === warperAt });
     parts.push({ kind: 'station', members: [st, ...g.flatMap((c) => [...c.nodes, ...riders(c)])] });
   });
   // 中间产物：一条一列，从 y = 0 往上流
@@ -230,7 +229,7 @@ export function attachStations(B, zone, opt = {}) {
     box.y0 = Math.min(box.y0, p.y - h);
     box.y1 = Math.max(box.y1, p.y + h);
   }
-  return { added, stations: stations.map((s) => ({ items: s.items, warper: s.warper })), parts, box, spray };
+  return { added, stations: stations.map((s) => ({ x: s.x, y: s.y, items: s.items, warper: s.warper })), parts, box, spray };
 }
 
 /**

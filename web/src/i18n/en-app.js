@@ -262,6 +262,7 @@ export default {
   '进': 'in',
   '{0} 号口{1} {2}': 'port {0} {1} {2}',
   '物流站 {0}（中心第': 'Station {0} (center at column',
+  '物流站 {0} · 点一下看站口、存储，可以改供需和上限': 'Station {0} · click to see ports and storage, and to change supply/demand and limits',
   '列、第': ', row',
   '行）：{0}。{1}': '): {0}. {1}',
   '成品': 'Product',
